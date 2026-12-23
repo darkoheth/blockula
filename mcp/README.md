@@ -43,7 +43,7 @@ The network is chosen by the user, once, in the MCP's configuration, and nothing
 | Governance | `list_proposals`, `vote` |
 | Shared accounts (multisig) | `multisig_show`; `multisig_propose_send`, `multisig_approve` (payments only, with an owner key) |
 | Hunts and contributions | `list_hunts`, `link_github`, `fund_hunt`, `contribution_pool`, `submit_contribution`, `my_contributions` |
-| Programs | `program_show`, `program_view`, `program_code` (and `lookup` of a program address or code hash), `program_deploy_preview`; `call_program`, `upload_program_code`, `create_program` (the agent's own account only) |
+| Programs | `list_programs`, `program_show`, `program_view`, `program_code` (and `lookup` of a program address or code hash), `program_deploy_preview`; `call_program`, `upload_program_code`, `create_program` (the agent's own account only) |
 | Ghost Mode (test chains, unaudited) | `ghost_status`, `ghost_address`, `ghost_scan`, `ghost_balance`; `ghost_shield`, `ghost_send`, `ghost_unshield` (the agent's own account only) |
 | Running chains | `install_node`, `start_dev_node`, `summon_chain` |
 | Models (off by default) | `ask_model` (one capped model call, answered with an inference receipt) |
@@ -58,7 +58,7 @@ Tools carry a title and annotations: the reads are `readOnlyHint`, and everythin
       "mcp__blockula__check_name", "mcp__blockula__lookup", "mcp__blockula__latest_blocks",
       "mcp__blockula__my_stake", "mcp__blockula__list_proposals", "mcp__blockula__list_hunts",
       "mcp__blockula__contribution_pool", "mcp__blockula__my_contributions",
-      "mcp__blockula__program_show", "mcp__blockula__program_view", "mcp__blockula__program_code", "mcp__blockula__program_deploy_preview",
+      "mcp__blockula__list_programs", "mcp__blockula__program_show", "mcp__blockula__program_view", "mcp__blockula__program_code", "mcp__blockula__program_deploy_preview",
       "mcp__blockula__ghost_status", "mcp__blockula__ghost_scan", "mcp__blockula__ghost_balance"
     ]
   }
