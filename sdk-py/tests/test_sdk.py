@@ -163,5 +163,67 @@ class NameTests(unittest.TestCase):
         self.assertEqual(bare_name(" jack "), "jack")
         self.assertEqual(bare_name("\u212Aim"), "kim", "the Kelvin sign lowercases to k")
 
+
+class GovernanceAndProgramReadTests(unittest.TestCase):
+    def test_proposals_and_proposal_paths_and_validation(self):
+        client = Client("http://127.0.0.1:7070")
+        seen = []
+
+        def fake_call(path, data=None):
+            seen.append(path)
+            return {"ok": True}
+
+        with patch.object(client, "_call", side_effect=fake_call):
+            client.proposals()
+            client.proposals(status="voting", limit=10)
+            client.proposal(0)
+            client.proposal(42)
+
+        self.assertEqual(seen, [
+            "/proposals",
+            "/proposals?status=voting&limit=10",
+            "/proposal/0",
+            "/proposal/42",
+        ])
+
+        for bad in (-1, True, 1.5, "1"):
+            with self.assertRaises(ValueError):
+                client.proposal(bad)
+        for bad_limit in (0, -5, True, "5"):
+            with self.assertRaises(ValueError):
+                client.proposals(limit=bad_limit)
+        for bad_status in ("", "   ", 123):
+            with self.assertRaises(ValueError):
+                client.proposals(status=bad_status)
+
+    def test_programs_and_program_paths_and_validation(self):
+        client = Client("http://127.0.0.1:7070")
+        seen = []
+
+        def fake_call(path, data=None):
+            seen.append(path)
+            return {"ok": True}
+
+        with patch.object(client, "_call", side_effect=fake_call):
+            client.programs()
+            client.programs(after="boo1abc/def", limit=25)
+            client.program("boo1prog/1")
+
+        self.assertEqual(seen, [
+            "/programs",
+            "/programs?after=boo1abc%2Fdef&limit=25",
+            "/program/boo1prog%2F1",
+        ])
+
+        for bad_addr in ("", "   ", 123, None):
+            with self.assertRaises(ValueError):
+                client.program(bad_addr)
+        for bad_after in ("", "   ", 123):
+            with self.assertRaises(ValueError):
+                client.programs(after=bad_after)
+        for bad_limit in (0, -1, False):
+            with self.assertRaises(ValueError):
+                client.programs(limit=bad_limit)
+
 if __name__ == "__main__":
     unittest.main()
