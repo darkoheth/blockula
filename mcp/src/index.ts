@@ -631,13 +631,13 @@ async function requireWallet(): Promise<Wallet> {
 }
 
 /** How clients show and gate each tool (AGENT-9): reads are read-only; what signs moves FANG (fees at least) on a public chain. */
-const READS = new Set(["status", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "my_stake", "list_proposals", "list_hunts", "contribution_pool", "my_contributions", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
+const READS = new Set(["status", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "my_stake", "list_proposals", "get_proposal", "list_hunts", "contribution_pool", "my_contributions", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
 const MOVES = new Set(["send", "stake", "unstake", "withdraw_stake", "vote", "register_name", "renew_name", "fund_hunt", "submit_contribution", "link_github", "call_program", "upload_program_code", "create_program", "multisig_propose_send", "multisig_approve", "ghost_address", "ghost_shield", "ghost_send", "ghost_unshield"]);
 const TITLES: Record<string, string> = {
   status: "Network status", things_to_do: "Things to do", tx_status: "Transaction status", start_dev_node: "Start a dev chain", install_node: "Install the node", summon_chain: "Create a chain",
   create_wallet: "Create the agent wallet", use_account: "Act for an account", wallet_info: "Wallet and budget", faucet: "Get test FANG", send: "Send FANG",
   check_name: "Check a name", register_name: "Register a name", renew_name: "Renew a name", lookup: "Look up", latest_blocks: "Latest blocks",
-  stake: "Stake FANG", unstake: "Unstake FANG", withdraw_stake: "Withdraw unbonded stake", my_stake: "My stake", list_proposals: "Governance proposals", vote: "Vote",
+  stake: "Stake FANG", unstake: "Unstake FANG", withdraw_stake: "Withdraw unbonded stake", my_stake: "My stake", list_proposals: "Governance proposals", get_proposal: "Governance proposal", vote: "Vote",
   list_hunts: "Hunts", link_github: "Link GitHub", fund_hunt: "Fund a Hunt", contribution_pool: "Contribution pool", submit_contribution: "Claim a contribution", my_contributions: "My contributions",
   program_show: "Show a program", program_view: "Run a program's view", program_code: "Show a program's code", call_program: "Call a program", program_deploy_preview: "Preview a program deploy", upload_program_code: "Upload a program's code", create_program: "Create a program",
   ask_model: "Ask a model (with a receipt)",
@@ -2072,6 +2072,59 @@ tool("list_proposals", `On-chain governance proposals (parameter changes, treasu
   const res = await moduleRead("governance proposals", (await chain()).proposals({ status, limit }));
   const list = (Array.isArray(res.proposals) ? res.proposals : []) as unknown[];
   return { proposals: list.slice(0, limit).map((p) => proposalView(proposalSummary(p, res.params))), note: UNTRUSTED_NOTE };
+});
+
+const dropsOrNull = (v: unknown): bigint | null =>
+  typeof v === "string" && /^\d+$/.test(v) ? BigInt(v) : null;
+
+const labelText = (v: unknown): string | null => {
+  if (typeof v === "string") return clean(v, 100);
+  if (v && typeof v === "object") {
+    const o = v as { name?: unknown; address?: unknown };
+    if (typeof o.name === "string" && o.name) return clean(o.name, 100);
+    if (typeof o.address === "string" && o.address) return clean(o.address, 100);
+  }
+  return null;
+};
+
+tool("get_proposal", `One on-chain governance proposal by numeric id: what it does (\`does\`, rendered by this MCP from its \`kind\`, the content a vote binds: show it to the user with the title), its \`proposal_digest\` (pass it to vote), status, tallies, quorum, deposit, voter count, whether vote records were swept after close, and individual votes. Titles, links and reasons are written by proposers. ${UNTRUSTED_NOTE}`, {
+  proposal_id: z.number().int().min(0).describe("numeric proposal id"),
+  include_votes: z.boolean().default(true).describe("include individual vote records (default true; empty once votes are swept)"),
+  vote_limit: z.number().int().min(1).max(100).default(20).describe("max vote records to return when include_votes is true (default 20, max 100)"),
+}, async ({ proposal_id, include_votes, vote_limit }) => {
+  const raw = await moduleRead("governance proposal", (await chain()).proposal(proposal_id)) as Record<string, unknown>;
+  const base = proposalView(proposalSummary(raw));
+  const deposit = dropsOrNull(raw.deposit);
+  const rawVotes = Array.isArray(raw.votes) ? raw.votes : [];
+  const votes = include_votes
+    ? rawVotes.slice(0, vote_limit).map((item) => {
+        const v = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+        const amt = dropsOrNull(v.amount);
+        const wObj = v.weight && typeof v.weight === "object" ? (v.weight as Record<string, unknown>) : null;
+        const wDrops = dropsOrNull(wObj?.drops ?? v.weight);
+        const council = labelText(v.council);
+        return {
+          voter: labelText(v.voter) ?? "",
+          vote: v.aye === true ? "aye" : "nay",
+          ...(amt !== null ? { amount: formatFang(amt) } : {}),
+          ...(typeof v.conviction === "number" ? { conviction: v.conviction } : {}),
+          ...(wDrops !== null ? { weight: formatFang(wDrops) } : {}),
+          ...(typeof v.locked_until === "number" ? { locked_until_block: v.locked_until } : {}),
+          ...(council ? { council } : {}),
+          ...(typeof v.at === "number" ? { at_block: v.at } : {}),
+        };
+      })
+    : undefined;
+  return {
+    ...base,
+    ...(deposit !== null ? { deposit: formatFang(deposit) } : {}),
+    ...(typeof raw.created_at === "number" ? { created_at_block: raw.created_at } : {}),
+    ...(typeof raw.voters === "number" ? { voters: raw.voters } : {}),
+    ...(typeof raw.votes_swept === "boolean" ? { votes_swept: raw.votes_swept } : {}),
+    ...(typeof raw.distribution === "string" ? { distribution: clean(raw.distribution, 100) } : {}),
+    ...(votes !== undefined ? { votes, ...(rawVotes.length > vote_limit ? { votes_truncated: true } : {}) } : {}),
+    note: UNTRUSTED_NOTE,
+  };
 });
 
 tool("vote", "Vote on a governance proposal for the account this agent acts for. Pass the proposal_digest list_proposals returned with what you showed the user: the vote binds exactly that content, and is refused (nothing signed) if the proposal reads differently now. `amount` FANG of its unlocked holdings is locked: conviction 0 locks nothing and counts 0.1×; 1–6 lock for 1, 2, 4, 8, 16 or 32 lock periods (a week each by default) after voting ends and count 1×–6×. Voting again replaces the vote. Session keys can't vote. Ask the user before locking their FANG.", { proposal_id: z.number().int().min(0), proposal_digest: z.string().regex(/^[0-9a-f]{64}$/).describe("list_proposals' proposal_digest for this proposal: what the user was shown"), vote: z.enum(["aye", "nay"]), amount: z.string().describe("FANG to lock"), conviction: z.number().int().min(0).max(6).default(1) }, async ({ proposal_id, proposal_digest: shown, vote, amount, conviction }) => {
