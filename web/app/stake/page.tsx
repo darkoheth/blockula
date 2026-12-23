@@ -435,7 +435,7 @@ function Delegate({ validators, terms, run }: { validators: ValidatorView[]; ter
       <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
         <label className="field" style={{ flex: "1 1 8rem" }}>
           <span>Show</span>
-          <select className="field-select money-select" value={filter} onChange={(e) => setFilter(e.target.value as ValidatorFilter)} aria-label="Filter validators">
+          <select className="field-select money-select" value={filter} onChange={(e) => setFilter(e.target.value as ValidatorFilter)} aria-label="Show">
             <option value="eligible">All eligible</option>
             <option value="active">Active set only</option>
             <option value="candidates">Candidates only</option>
@@ -443,7 +443,7 @@ function Delegate({ validators, terms, run }: { validators: ValidatorView[]; ter
         </label>
         <label className="field" style={{ flex: "1 1 8rem" }}>
           <span>Sort by</span>
-          <select className="field-select money-select" value={sort} onChange={(e) => setSort(e.target.value as ValidatorSort)} aria-label="Sort validators">
+          <select className="field-select money-select" value={sort} onChange={(e) => setSort(e.target.value as ValidatorSort)} aria-label="Sort by">
             <option value="stake_desc">Highest stake</option>
             <option value="commission_asc">Lowest commission</option>
             <option value="name_asc">Name (A–Z)</option>
@@ -452,8 +452,8 @@ function Delegate({ validators, terms, run }: { validators: ValidatorView[]; ter
       </div>
       {validators.filter((x) => x.eligible).length > 3 && (
         <label className="field">
-          <span>Search validators</span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter by .boo name or address" aria-label="Search validators" />
+          <span>Search</span>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter by .boo name or address" aria-label="Search" />
         </label>
       )}
       <label className="field">
