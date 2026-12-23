@@ -156,7 +156,7 @@ function Stake() {
         <section className="card stack">
           <h2>Unbonding</h2>
           {withdrawable > 0n ? (
-            <div className="banner" role="status">
+            <div className="banner">
               {displayFang(withdrawable, { exact: true })} ready to withdraw now
               {unbondingInfo.pendingTotal > 0n ? ` · ${displayFang(unbondingInfo.pendingTotal)} still unbonding` : ""}
             </div>
