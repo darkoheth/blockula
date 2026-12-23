@@ -39,7 +39,7 @@ The network is chosen by the user, once, in the MCP's configuration, and nothing
 | Network | `status`, `things_to_do`, `tx_status`, `lookup`, `latest_blocks` |
 | Wallet | `create_wallet`, `use_account`, `wallet_info`, `faucet` (test chains), `send` |
 | Names | `check_name`, `register_name`, `renew_name` |
-| Staking | `stake`, `unstake`, `withdraw_stake`, `my_stake` |
+| Staking | `list_validators`, `stake`, `unstake`, `withdraw_stake`, `my_stake` |
 | Governance | `list_proposals`, `vote` |
 | Shared accounts (multisig) | `multisig_show`; `multisig_propose_send`, `multisig_approve` (payments only, with an owner key) |
 | Hunts and contributions | `list_hunts`, `link_github`, `fund_hunt`, `contribution_pool`, `submit_contribution`, `my_contributions` |
@@ -56,7 +56,7 @@ Tools carry a title and annotations: the reads are `readOnlyHint`, and everythin
     "allow": [
       "mcp__blockula__status", "mcp__blockula__things_to_do", "mcp__blockula__tx_status", "mcp__blockula__wallet_info",
       "mcp__blockula__check_name", "mcp__blockula__lookup", "mcp__blockula__latest_blocks",
-      "mcp__blockula__my_stake", "mcp__blockula__list_proposals", "mcp__blockula__list_hunts",
+      "mcp__blockula__list_validators", "mcp__blockula__my_stake", "mcp__blockula__list_proposals", "mcp__blockula__list_hunts",
       "mcp__blockula__contribution_pool", "mcp__blockula__my_contributions",
       "mcp__blockula__list_programs", "mcp__blockula__program_show", "mcp__blockula__program_view", "mcp__blockula__program_code", "mcp__blockula__program_deploy_preview",
       "mcp__blockula__ghost_status", "mcp__blockula__ghost_scan", "mcp__blockula__ghost_balance"

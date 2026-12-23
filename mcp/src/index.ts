@@ -74,6 +74,7 @@ import { MULTISIG_NOTE, boundedTransfer, cliApprove, parseMultisig, paysAddress,
 import { GHOST_NOTE, actingRefusal, poolView, scanView } from "./ghost.js";
 import { CallLedger, HOW_TO_ENABLE, askModel, inferenceConfig, providerFor } from "./inference.js";
 import { PROGRAM_NOTE, SERVER_INSTRUCTIONS, UNTRUSTED_NOTE, chainData, clean, codeView, methodsView, programView, provenDifferences, txFacts, upgradeWords, viewView } from "./untrusted.js";
+import { validatorsSummary } from "./validators.js";
 import { programsListSummary } from "./programs-list.js";
 import { DEPLOY_CODE_MAX, DEPLOY_INTERFACE_JSON_MAX, deployDigest, encodeInterfaceJson, exportsMismatch, feeWithMargin, interfaceText, readLocalFile, wasmExports, type DeployBound, type LocalInterface } from "./deploy.js";
 
@@ -632,13 +633,13 @@ async function requireWallet(): Promise<Wallet> {
 }
 
 /** How clients show and gate each tool (AGENT-9): reads are read-only; what signs moves FANG (fees at least) on a public chain. */
-const READS = new Set(["status", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "my_stake", "list_proposals", "list_hunts", "contribution_pool", "my_contributions", "list_programs", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
+const READS = new Set(["status", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "list_validators", "my_stake", "list_proposals", "list_hunts", "contribution_pool", "my_contributions", "list_programs", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
 const MOVES = new Set(["send", "stake", "unstake", "withdraw_stake", "vote", "register_name", "renew_name", "fund_hunt", "submit_contribution", "link_github", "call_program", "upload_program_code", "create_program", "multisig_propose_send", "multisig_approve", "ghost_address", "ghost_shield", "ghost_send", "ghost_unshield"]);
 const TITLES: Record<string, string> = {
   status: "Network status", things_to_do: "Things to do", tx_status: "Transaction status", start_dev_node: "Start a dev chain", install_node: "Install the node", summon_chain: "Create a chain",
   create_wallet: "Create the agent wallet", use_account: "Act for an account", wallet_info: "Wallet and budget", faucet: "Get test FANG", send: "Send FANG",
   check_name: "Check a name", register_name: "Register a name", renew_name: "Renew a name", lookup: "Look up", latest_blocks: "Latest blocks",
-  stake: "Stake FANG", unstake: "Unstake FANG", withdraw_stake: "Withdraw unbonded stake", my_stake: "My stake", list_proposals: "Governance proposals", vote: "Vote",
+  stake: "Stake FANG", unstake: "Unstake FANG", withdraw_stake: "Withdraw unbonded stake", list_validators: "Validators", my_stake: "My stake", list_proposals: "Governance proposals", vote: "Vote",
   list_hunts: "Hunts", link_github: "Link GitHub", fund_hunt: "Fund a Hunt", contribution_pool: "Contribution pool", submit_contribution: "Claim a contribution", my_contributions: "My contributions",
   list_programs: "List programs", program_show: "Show a program", program_view: "Run a program's view", program_code: "Show a program's code", call_program: "Call a program", program_deploy_preview: "Preview a program deploy", upload_program_code: "Upload a program's code", create_program: "Create a program",
   ask_model: "Ask a model (with a receipt)",
@@ -2003,6 +2004,11 @@ tool("latest_blocks", "The most recent blocks, summarized.", { limit: z.number()
 });
 
 // ---- staking ----
+
+tool("list_validators", `List validators on this chain (active set for the current epoch, candidates by stake, or jailed validators) with their address, .boo name if any, total stake, self-bond, commission rate, liveness and epoch schedule. Read only. ${UNTRUSTED_NOTE}`, { status: z.enum(["active", "candidates", "jailed", "all"]).default("active").describe("which set to return: \"active\" (this epoch, default), \"candidates\", \"jailed\", or \"all\"") }, async ({ status }) => {
+  const res = await moduleRead("staking", (await chain()).validators());
+  return validatorsSummary(res, status, explorer);
+});
 
 tool("stake", "Stake (delegate) FANG from the account this agent acts for in a validator's pool. Staked FANG earns a share of issuance, is slashed if the validator misbehaves, and takes the chain's unbonding period (21 days by default) to come back after unstake. Session keys can't stake. Counts toward BLOCKULA_MAX_SEND / BLOCKULA_MAX_DAILY.", { validator: z.string().describe("validator address (or a .boo name its account holds)"), amount: z.string().describe("FANG, e.g. \"10\"") }, async ({ validator, amount }) => {
   const drops = amountArg(amount);
