@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Validator set & liveness monitor: inspect active validators, candidates, jailed validators,
-// commission rates, stake, and missed-slot liveness on any Blockula chain. Reads only: no key,
+// Validator set & liveness monitor: inspect active validators, candidates, jailed and tombstoned
+// validators, commission rates, stake, and missed-slot liveness on any Blockula chain. Reads only: no key,
 // nothing is signed.
 //
 //   node examples/validator-watch.mjs [--network local|demo] [--rpc URL]
@@ -55,12 +55,13 @@ const [status, vals] = await Promise.all([client.status(), client.validators()])
 const active = Array.isArray(vals.active) ? vals.active : [];
 const candidates = Array.isArray(vals.candidates) ? vals.candidates : [];
 const jailed = Array.isArray(vals.jailed) ? vals.jailed : [];
+const tombstoned = Array.isArray(vals.tombstoned) ? vals.tombstoned : [];
 const activeSet = new Set(active.map((v) => v.validator?.address).filter(Boolean));
 
-// Deduplicate across active, candidates, and jailed (active takes precedence).
+// Deduplicate across active, candidates, jailed, and tombstoned (active takes precedence).
 const seen = new Set();
 const all = [];
-for (const list of [active, candidates, jailed]) {
+for (const list of [active, candidates, jailed, tombstoned]) {
   for (const v of list) {
     const addr = v.validator?.address;
     if (!addr || seen.has(addr)) continue;
@@ -113,7 +114,9 @@ if (targetQuery && entries.length === 0) {
 }
 for (const e of entries) {
   const label = e.name ?? e.address;
-  if (e.tombstoned_at !== null) problems.push(`${label} is tombstoned (block #${e.tombstoned_at})`);
+  if (e.tombstoned_at !== null || e.status === "tombstoned") {
+    problems.push(e.tombstoned_at !== null ? `${label} is tombstoned (block #${e.tombstoned_at})` : `${label} is tombstoned`);
+  }
   if (e.jailed) problems.push(`${label} is jailed until block #${e.jailed.until}${e.jailed.reason ? ` (${e.jailed.reason})` : ""}`);
   if (targetQuery && !e.in_active_set) problems.push(`${label} is not in the active set`);
   if (maxMissed !== null && e.liveness && e.liveness.missed >= maxMissed) {
@@ -126,7 +129,7 @@ const report = {
   height: status.height,
   epoch: vals.epoch,
   blocks_until_next_epoch: vals.blocks_until_next_epoch,
-  counts: { active: active.length, candidates: candidates.length, jailed: jailed.length },
+  counts: { active: active.length, candidates: candidates.length, jailed: jailed.length, tombstoned: tombstoned.length },
   validators: entries,
   ...(doCheck ? { healthy: problems.length === 0, problems } : {}),
 };
@@ -137,12 +140,12 @@ if (flags.json) {
   console.log(
     `${status.chain_id} · block #${status.height} · epoch ${vals.epoch} (${vals.blocks_until_next_epoch} blocks until next epoch)`
   );
-  console.log(`active: ${active.length} · candidates: ${candidates.length} · jailed: ${jailed.length}`);
+  console.log(`active: ${active.length} · candidates: ${candidates.length} · jailed: ${jailed.length} · tombstoned: ${tombstoned.length}`);
   if (!entries.length) {
     console.log(targetQuery ? `\nValidator ${JSON.stringify(flags.validator)} not found.` : "\nNo validators reported.");
   }
   for (const e of entries) {
-    const tag = e.tombstoned_at !== null ? "tombstoned" : e.jailed ? "jailed" : e.in_active_set ? "active" : e.status;
+    const tag = e.tombstoned_at !== null || e.status === "tombstoned" ? "tombstoned" : e.jailed ? "jailed" : e.in_active_set ? "active" : e.status;
     const live = e.liveness ? ` · missed ${e.liveness.missed}/${e.liveness.recorded}` : "";
     console.log(
       `  ${e.name ?? e.address} [${tag}] · stake ${e.stake} (self ${e.self_bond}) · commission ${e.commission ?? "?"}${live}`
