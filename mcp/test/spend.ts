@@ -531,6 +531,16 @@ gov.twoFaced = false;
 r = await s.call("vote", { proposal_id: 9, proposal_digest: shown.proposal_digest, vote: "nay", amount: "0.5" });
 assert.ok(!r.error && /^Pay 10,000,000 FANG/.test(r.json().voted_on.does), r.text);
 assert.equal((posted.at(-1)!.action as { proposal_digest?: string }).proposal_digest, shown.proposal_digest);
+// chain_params reads /api/params and /api/fees and formats drop amounts in FANG.
+mode.prices.params = true;
+r = await s.call("chain_params");
+assert.ok(!r.error, r.text);
+const cp = r.json();
+assert.equal(cp.fees.account_creation_fee, "0.1 FANG");
+assert.equal(cp.name_prices.len_3, "100 FANG");
+assert.equal(cp.name_prices.len_4, "25 FANG");
+assert.equal(cp.name_prices.len_5_plus, "5 FANG");
+assert.equal(cp.name_prices.renewal_bps, "2000");
 await s.close();
 console.log("✓ list_proposals renders what a proposal does from its kind (not the node's summary) with the digest; vote binds that digest and refuses a proposal that reads differently now");
 // F68/F72 (round 2): a node that answers 400 but keeps and relays each tx. Before, every refusal

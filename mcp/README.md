@@ -54,7 +54,7 @@ Tools carry a title and annotations: the reads are `readOnlyHint`, and everythin
 {
   "permissions": {
     "allow": [
-      "mcp__blockula__status", "mcp__blockula__things_to_do", "mcp__blockula__tx_status", "mcp__blockula__wallet_info",
+      "mcp__blockula__status", "mcp__blockula__chain_params", "mcp__blockula__things_to_do", "mcp__blockula__tx_status", "mcp__blockula__wallet_info",
       "mcp__blockula__check_name", "mcp__blockula__lookup", "mcp__blockula__latest_blocks",
       "mcp__blockula__my_stake", "mcp__blockula__list_proposals", "mcp__blockula__list_hunts",
       "mcp__blockula__contribution_pool", "mcp__blockula__my_contributions",
