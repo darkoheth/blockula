@@ -10,6 +10,7 @@
 //! | `create <wasm_hash> <interface_hash> [--init …]` | waits until the upload is usable, prints the address the program will get, the warning about sending anything there early, the record deposit, the account creation fee it burns and the most the fee can be, asks, signs tag 63 |
 //! | `call <address> <method> [--input HEX] [--value FANG]` | reads the record, prints the whole version digest it signs, the most the fee can be and, without `--storage-limit`, that the call can't bond new storage; waits until the program is usable, signs tag 64, prints the receipt |
 //! | `view <address> <method> [--input HEX]` | `POST /api/program/{address}/view`: a `view` method's return data, as the program's claim |
+//! | `list [--after ADDRESS] [--limit N] [--json]` | deployed programs, newest first (`GET /api/programs`) |
 //! | `show <address>`, `code <hash>`, `interface <hash>` | the reads |
 //! | `interface encode <iface.json>` | the interface's bytes and its hash, offline |
 //! | `pause --key validator.key` | for a validator: what a pause does, the live votes, whether this validator may sign, then tag 69 from its own account with its consensus key |
@@ -197,6 +198,20 @@ pub enum ProgramCmd {
         #[command(flatten)]
         pin: ChainPin,
     },
+    /// List deployed programs, newest first (`GET /api/programs`)
+    List {
+        /// Pagination cursor: list programs after this address (from a previous page's `next`)
+        #[arg(long)]
+        after: Option<String>,
+        /// Maximum number of programs to return (1..=100, node default 50)
+        #[arg(long)]
+        limit: Option<usize>,
+        /// Emit the raw JSON response from `/api/programs`
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        rpc: Rpc,
+    },
 }
 
 pub fn program(cmd: ProgramCmd, dir: &Path) -> Result<()> {
@@ -224,6 +239,16 @@ pub fn program(cmd: ProgramCmd, dir: &Path) -> Result<()> {
         }
         ProgramCmd::Interface { what, file, rpc } => interface(&what, file.as_deref(), &rpc.rpc),
         ProgramCmd::Pause { key, yes, rpc, pin } => pause_cmd(dir, &key, yes, &rpc, &pin),
+        ProgramCmd::List { after, limit, json, rpc } => {
+            let path = list_path(after.as_deref(), limit)?;
+            let v = rt()?.block_on(get(&rpc.rpc, &path))?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&v)?);
+            } else {
+                println!("{}", list_lines(&v).join("\n"));
+            }
+            Ok(())
+        }
     }
 }
 
@@ -820,6 +845,48 @@ pub fn view_lines(v: &Value) -> Vec<String> {
 
 fn names(v: &Value) -> String {
     v.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default()
+}
+
+/// Build the `/programs` query path for `blockula program list`, validating `--after` and `--limit`.
+pub fn list_path(after: Option<&str>, limit: Option<usize>) -> Result<String> {
+    let mut query = Vec::new();
+    if let Some(a) = after {
+        let addr = address_arg(a)?;
+        query.push(format!("after={addr}"));
+    }
+    if let Some(n) = limit {
+        ensure!((1..=crate::programs::api::PROGRAMS_PAGE_MAX).contains(&n), "--limit must be between 1 and {}", crate::programs::api::PROGRAMS_PAGE_MAX);
+        query.push(format!("limit={n}"));
+    }
+    if query.is_empty() {
+        Ok("/programs".into())
+    } else {
+        Ok(format!("/programs?{}", query.join("&")))
+    }
+}
+
+/// Format a `/api/programs` page for people.
+pub fn list_lines(v: &Value) -> Vec<String> {
+    let rows = v["programs"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let total = v["total"].as_u64().unwrap_or(rows.len() as u64);
+    let height = v["height"].as_u64().unwrap_or(0);
+    if rows.is_empty() {
+        return vec![format!("no programs deployed (height {height})")];
+    }
+    let mut out = vec![format!("programs (showing {} of {total}, height {height}):", rows.len())];
+    for r in rows {
+        let addr = r["address"].as_str().unwrap_or("?");
+        let bal = r["balance_display"].as_str().unwrap_or("0 FANG");
+        let ver = r["version"].as_u64().unwrap_or(0);
+        let items = r["items"].as_u64().unwrap_or(0);
+        let created = r["created_at"].as_u64().unwrap_or(0);
+        let creator = r["creator"]["name"].as_str().or_else(|| r["creator"]["address"].as_str()).unwrap_or("?");
+        out.push(format!("  {addr}  {bal}  v{ver}  {items} items  created #{created} by {creator}"));
+    }
+    if let Some(next) = v["next"].as_str() {
+        out.push(format!("next page: --after {next}"));
+    }
+    out
 }
 
 /// A program's record, for people: what it is, who could upgrade it, what it holds and its methods
