@@ -89,6 +89,40 @@ class Client:
     def fees(self):
         return self._call("/fees")
 
+    def params(self):
+        return self._call("/params")
+
+    def hunts(self, *, status=None):
+        if status is None:
+            return self._call("/hunts")
+        if status not in ("open", "awarded", "cancelled", "expired"):
+            raise ValueError(f"unknown hunt status: {status!r}")
+        return self._call(f"/hunts?status={status}")
+
+    def hunt(self, hunt_id):
+        return self._call(f"/hunt/{uint(hunt_id, MAX_JSON_INT)}")
+
+    def contributions(self):
+        return self._call("/contributions")
+
+    def claims(self, *, status=None, account=None, limit=None):
+        params = []
+        if status is not None:
+            if status not in ("pending", "verified", "in_seance", "scored", "spam", "rejected"):
+                raise ValueError(f"unknown claim status: {status!r}")
+            params.append(f"status={status}")
+        if account is not None:
+            if not isinstance(account, str) or not account.strip():
+                raise ValueError("account must be a non-empty string")
+            params.append("account=" + quote(account.strip(), safe=""))
+        if limit is not None:
+            params.append(f"limit={uint(limit, MAX_JSON_INT)}")
+        query = ("?" + "&".join(params)) if params else ""
+        return self._call("/claims" + query)
+
+    def claim(self, claim_id):
+        return self._call(f"/claim/{uint(claim_id, MAX_JSON_INT)}")
+
     def wait_for_tx(self, tx_id, *, timeout=30):
         if not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be positive and finite")

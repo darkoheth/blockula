@@ -23,7 +23,9 @@ print(client.account(bob.address))
 ```
 
 Reads: `status()`, `account(address_or_name)`, `name(name)`, `tx(id)`,
-`blocks(limit=20, before=None)`, and `fees()`. They return the node's JSON.
+`blocks(limit=20, before=None)`, `fees()`, `params()`, `hunts(status=None)`,
+`hunt(hunt_id)`, `contributions()`, `claims(status=None, account=None, limit=None)`,
+and `claim(claim_id)`. They return the node's JSON.
 `Wallet.from_seed(bytes_or_hex, client)` derives the same key/address as the
 TS SDK. The SDK never saves seeds or reads an existing wallet file.
 
