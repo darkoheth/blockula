@@ -524,7 +524,7 @@ async fn the_program_commands_run_against_a_served_chain() {
     assert_eq!(burned(&s, third).await, 0, "an adopted account pays no creation fee");
     assert!(s.run(bound("alice.boo".into())).await.is_err(), "a name isn't a program");
     // A view of a view method reads it; a call method isn't a view and a view isn't a call.
-    let view = |method: &str| ProgramCmd::View { address: program_address.clone(), method: method.into(), input: None, bindings: vec![], fuel: None, rpc: Rpc { rpc: s.rpc.clone() } };
+    let view = |method: &str| ProgramCmd::View { address: program_address.clone(), method: method.into(), input: None, bindings: vec![], fuel: None, json: false, rpc: Rpc { rpc: s.rpc.clone() } };
     s.run(view("get")).await.unwrap();
     let e = s.run(view("increment")).await.unwrap_err().to_string();
     assert!(e.contains("is a call, which only a transaction runs"), "{e}");
@@ -544,11 +544,13 @@ async fn the_program_commands_run_against_a_served_chain() {
     assert!(e.contains("isn't payable"), "{e}");
 
     // The reads.
-    s.run(ProgramCmd::Show { address: program_address.clone(), rpc: Rpc { rpc: s.rpc.clone() } }).await.unwrap();
-    s.run(ProgramCmd::Code { hash: wasm_hash.clone(), rpc: Rpc { rpc: s.rpc.clone() } }).await.unwrap();
+    s.run(ProgramCmd::Show { address: program_address.clone(), json: false, rpc: Rpc { rpc: s.rpc.clone() } }).await.unwrap();
+    s.run(ProgramCmd::Show { address: program_address.clone(), json: true, rpc: Rpc { rpc: s.rpc.clone() } }).await.unwrap();
+    s.run(ProgramCmd::Code { hash: wasm_hash.clone(), json: false, rpc: Rpc { rpc: s.rpc.clone() } }).await.unwrap();
+    s.run(ProgramCmd::Code { hash: wasm_hash.clone(), json: true, rpc: Rpc { rpc: s.rpc.clone() } }).await.unwrap();
     s.run(ProgramCmd::Interface { what: interface_hash.clone(), file: None, rpc: Rpc { rpc: s.rpc.clone() } }).await.unwrap();
     s.run(ProgramCmd::Interface { what: "encode".into(), file: Some(iface.clone()), rpc: Rpc { rpc: "http://unused.invalid".into() } }).await.unwrap();
-    assert!(s.run(ProgramCmd::Show { address: keys(BOB).address_with("boo"), rpc: Rpc { rpc: s.rpc.clone() } }).await.is_err(), "no such program");
+    assert!(s.run(ProgramCmd::Show { address: keys(BOB).address_with("boo"), json: false, rpc: Rpc { rpc: s.rpc.clone() } }).await.is_err(), "no such program");
 
     // Pause: the validator's own key; its program transactions stop from the next block.
     let before = s.get("/params").await["programs"]["status"].clone();
@@ -853,6 +855,24 @@ async fn a_node_that_lies_gets_a_refusal_and_no_signature() {
     let e = s.run(call(via(&lie))).await.unwrap_err().to_string();
     assert!(e.contains("doesn't report") && e.contains("version digest"), "{e}");
     assert_eq!(nonce_of(&s).await, signed, "nothing was signed for any of them");
+}
+
+#[test]
+fn program_read_commands_parse_optional_json_flag() {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Prog {
+        #[command(subcommand)]
+        cmd: ProgramCmd,
+    }
+    let parse = |args: &[&str]| Prog::try_parse_from(std::iter::once(&"program").chain(args)).map(|p| p.cmd);
+
+    assert!(matches!(parse(&["show", "boo1abc"]).unwrap(), ProgramCmd::Show { address, json: false, .. } if address == "boo1abc"));
+    assert!(matches!(parse(&["show", "boo1abc", "--json"]).unwrap(), ProgramCmd::Show { address, json: true, .. } if address == "boo1abc"));
+    assert!(matches!(parse(&["code", "aa"]).unwrap(), ProgramCmd::Code { hash, json: false, .. } if hash == "aa"));
+    assert!(matches!(parse(&["code", "aa", "--json"]).unwrap(), ProgramCmd::Code { hash, json: true, .. } if hash == "aa"));
+    assert!(matches!(parse(&["view", "boo1abc", "ping"]).unwrap(), ProgramCmd::View { method, json: false, .. } if method == "ping"));
+    assert!(matches!(parse(&["view", "boo1abc", "ping", "--json"]).unwrap(), ProgramCmd::View { method, json: true, .. } if method == "ping"));
 }
 
 #[test]
