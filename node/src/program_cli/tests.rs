@@ -874,3 +874,45 @@ fn program_read_commands_parse_optional_json_flag() {
     assert!(matches!(parse(&["view", "boo1abc", "ping"]).unwrap(), ProgramCmd::View { method, json: false, .. } if method == "ping"));
     assert!(matches!(parse(&["view", "boo1abc", "ping", "--json"]).unwrap(), ProgramCmd::View { method, json: true, .. } if method == "ping"));
 }
+
+#[test]
+fn program_list_path_validates_args() {
+    assert_eq!(list_path(None, None).unwrap(), "/programs");
+    assert_eq!(list_path(None, Some(25)).unwrap(), "/programs?limit=25");
+    assert!(list_path(None, Some(0)).is_err());
+    assert!(list_path(None, Some(crate::programs::api::PROGRAMS_PAGE_MAX + 1)).is_err());
+    assert!(list_path(Some("alice.boo"), None).is_err());
+    let addr = keys(ALICE).address();
+    assert_eq!(list_path(Some(&addr), None).unwrap(), format!("/programs?after={addr}"));
+    assert_eq!(list_path(Some(&addr), Some(10)).unwrap(), format!("/programs?after={addr}&limit=10"));
+}
+
+#[test]
+fn program_list_lines_formats_empty_and_paginated_pages() {
+    let empty = serde_json::json!({ "programs": [], "next": null, "total": 0, "height": 42 });
+    assert_eq!(list_lines(&empty), vec!["no programs deployed (height 42)"]);
+
+    let addr = keys(BOB).address();
+    let page = serde_json::json!({
+        "programs": [{
+            "address": addr,
+            "creator": { "address": "boo1creator", "name": "alice.boo" },
+            "created_at": 12,
+            "version": 1,
+            "balance_display": "5 FANG",
+            "items": 3
+        }],
+        "next": addr,
+        "total": 4,
+        "height": 99
+    });
+    let lines = list_lines(&page);
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0], "programs (showing 1 of 4, height 99):");
+    assert!(lines[1].contains(&addr));
+    assert!(lines[1].contains("5 FANG"));
+    assert!(lines[1].contains("v1"));
+    assert!(lines[1].contains("3 items"));
+    assert!(lines[1].contains("created #12 by alice.boo"));
+    assert_eq!(lines[2], format!("next page: --after {addr}"));
+}

@@ -311,5 +311,63 @@ class GovernanceAndProgramReadTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 client.programs(limit=bad_limit)
 
+
+class ParamsHuntsClaimsTests(unittest.TestCase):
+    def test_params_and_contributions_routes(self):
+        c = Client("http://localhost:7070")
+        with patch.object(c, "_call", return_value={"ok": True}) as mock_call:
+            self.assertEqual(c.params(), {"ok": True})
+            self.assertEqual(c.contributions(), {"ok": True})
+        self.assertEqual(mock_call.call_args_list[0].args, ("/params",))
+        self.assertEqual(mock_call.call_args_list[1].args, ("/contributions",))
+
+    def test_hunts_and_hunt_routes_and_validation(self):
+        c = Client("http://localhost:7070")
+        with patch.object(c, "_call", return_value={"hunts": []}) as mock_call:
+            c.hunts()
+            c.hunts(status="open")
+            c.hunts(status="awarded")
+            c.hunt(0)
+            c.hunt(42)
+        self.assertEqual(
+            [call.args for call in mock_call.call_args_list],
+            [("/hunts",), ("/hunts?status=open",), ("/hunts?status=awarded",), ("/hunt/0",), ("/hunt/42",)],
+        )
+        with self.assertRaises(ValueError):
+            c.hunts(status="invalid")
+        for bad in (-1, True, "abc", 1.5):
+            with self.subTest(bad=bad), self.assertRaises((ValueError, TypeError)):
+                c.hunt(bad)
+
+    def test_claims_and_claim_routes_and_validation(self):
+        c = Client("http://localhost:7070")
+        with patch.object(c, "_call", return_value={"claims": []}) as mock_call:
+            c.claims()
+            c.claims(status="scored")
+            c.claims(account="alice.boo", limit=25)
+            c.claims(status="in_seance", account="boo1abc", limit=10)
+            c.claim(9)
+        self.assertEqual(
+            [call.args for call in mock_call.call_args_list],
+            [
+                ("/claims",),
+                ("/claims?status=scored",),
+                ("/claims?account=alice.boo&limit=25",),
+                ("/claims?status=in_seance&account=boo1abc&limit=10",),
+                ("/claim/9",),
+            ],
+        )
+        with self.assertRaises(ValueError):
+            c.claims(status="bogus")
+        for bad_acct in ("", "   ", 123):
+            with self.subTest(bad_acct=bad_acct), self.assertRaises(ValueError):
+                c.claims(account=bad_acct)
+        for bad_limit in (-1, False, "abc"):
+            with self.subTest(bad_limit=bad_limit), self.assertRaises((ValueError, TypeError)):
+                c.claims(limit=bad_limit)
+        for bad_id in (-1, False, "abc"):
+            with self.subTest(bad_id=bad_id), self.assertRaises((ValueError, TypeError)):
+                c.claim(bad_id)
+
 if __name__ == "__main__":
     unittest.main()
