@@ -86,6 +86,29 @@ class Client:
             query += f"&before={uint(before, MAX_JSON_INT)}"
         return self._call(query)
 
+    def block(self, height_or_hash):
+        if type(height_or_hash) is int:
+            key = str(uint(height_or_hash, MAX_JSON_INT))
+        elif isinstance(height_or_hash, str) and height_or_hash:
+            key = quote(height_or_hash, safe="")
+        else:
+            raise ValueError("block height must be a non-negative integer or block hash string")
+        return self._call("/block/" + key)
+
+    def validators(self):
+        return self._call("/validators")
+
+    def history(self, address_or_name, *, before=None, limit=None):
+        params = []
+        if limit is not None:
+            params.append(f"limit={uint(limit, MAX_JSON_INT)}")
+        if before is not None:
+            if not isinstance(before, str) or not before:
+                raise ValueError("before cursor must be a non-empty string")
+            params.append(f"before={quote(before, safe='')}")
+        suffix = ("?" + "&".join(params)) if params else ""
+        return self._call("/account/" + quote(address_or_name, safe="") + "/txs" + suffix)
+
     def fees(self):
         return self._call("/fees")
 
