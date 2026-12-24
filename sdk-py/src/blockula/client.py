@@ -86,8 +86,74 @@ class Client:
             query += f"&before={uint(before, MAX_JSON_INT)}"
         return self._call(query)
 
+    def block(self, height_or_hash):
+        if type(height_or_hash) is int:
+            key = str(uint(height_or_hash, MAX_JSON_INT))
+        elif isinstance(height_or_hash, str) and height_or_hash:
+            key = quote(height_or_hash, safe="")
+        else:
+            raise ValueError("block height must be a non-negative integer or block hash string")
+        return self._call("/block/" + key)
+
+    def validators(self):
+        return self._call("/validators")
+
+    def history(self, address_or_name, *, before=None, limit=None):
+        params = []
+        if limit is not None:
+            params.append(f"limit={uint(limit, MAX_JSON_INT)}")
+        if before is not None:
+            if not isinstance(before, str) or not before:
+                raise ValueError("before cursor must be a non-empty string")
+            params.append(f"before={quote(before, safe='')}")
+        suffix = ("?" + "&".join(params)) if params else ""
+        return self._call("/account/" + quote(address_or_name, safe="") + "/txs" + suffix)
+
     def fees(self):
         return self._call("/fees")
+
+    def proposals(self, *, status=None, limit=None):
+        params = []
+        if status is not None:
+            if not isinstance(status, str) or not status.strip():
+                raise ValueError("status must be a non-empty string")
+            params.append("status=" + quote(status.strip(), safe=""))
+        if limit is not None:
+            if isinstance(limit, bool) or not isinstance(limit, int):
+                raise ValueError("limit must be an integer")
+            n = uint(limit, MAX_JSON_INT)
+            if n <= 0:
+                raise ValueError("limit must be positive")
+            params.append(f"limit={n}")
+        query = ("?" + "&".join(params)) if params else ""
+        return self._call("/proposals" + query)
+
+    def proposal(self, proposal_id):
+        if isinstance(proposal_id, bool) or not isinstance(proposal_id, int):
+            raise ValueError("proposal_id must be an integer")
+        pid = uint(proposal_id, MAX_JSON_INT)
+        return self._call(f"/proposal/{pid}")
+
+    def programs(self, *, after=None, limit=None):
+        params = []
+        if after is not None:
+            if not isinstance(after, str) or not after.strip():
+                raise ValueError("after must be a non-empty string")
+            params.append("after=" + quote(after.strip(), safe=""))
+        if limit is not None:
+            if isinstance(limit, bool) or not isinstance(limit, int):
+                raise ValueError("limit must be an integer")
+            n = uint(limit, MAX_JSON_INT)
+            if n <= 0:
+                raise ValueError("limit must be positive")
+            params.append(f"limit={n}")
+        query = ("?" + "&".join(params)) if params else ""
+        return self._call("/programs" + query)
+
+    def program(self, address):
+        if not isinstance(address, str) or not address.strip():
+            raise ValueError("address must be a non-empty string")
+        return self._call("/program/" + quote(address.strip(), safe=""))
 
     def params(self):
         return self._call("/params")

@@ -157,18 +157,27 @@ pub enum ProgramCmd {
         /// The most fuel the view may use (the node caps it)
         #[arg(long)]
         fuel: Option<u64>,
+        /// Print the node's raw JSON response instead of the summary view
+        #[arg(long)]
+        json: bool,
         #[command(flatten)]
         rpc: Rpc,
     },
     /// A program: its record, who may upgrade it, its balance, storage and methods
     Show {
         address: String,
+        /// Print the node's raw JSON response instead of the summary view
+        #[arg(long)]
+        json: bool,
         #[command(flatten)]
         rpc: Rpc,
     },
     /// A stored code: its size, methods, uploader, deposit and references
     Code {
         hash: String,
+        /// Print the node's raw JSON response instead of the summary view
+        #[arg(long)]
+        json: bool,
         #[command(flatten)]
         rpc: Rpc,
     },
@@ -207,17 +216,25 @@ pub fn program(cmd: ProgramCmd, dir: &Path) -> Result<()> {
             create(dir, args, &signer)
         }
         ProgramCmd::Call { address, method, input, value, fuel, storage_limit, bindings, yes, signer } => call(dir, CallArgs { address, method, input, value, fuel, storage_limit, bindings, yes }, &signer),
-        ProgramCmd::View { address, method, input, bindings, fuel, rpc } => view(&address, &method, input, bindings, fuel, &rpc.rpc),
-        ProgramCmd::Show { address, rpc } => {
+        ProgramCmd::View { address, method, input, bindings, fuel, json, rpc } => view(&address, &method, input, bindings, fuel, json, &rpc.rpc),
+        ProgramCmd::Show { address, json, rpc } => {
             let address = address_arg(&address)?;
             let v = rt()?.block_on(get(&rpc.rpc, &format!("/program/{address}")))?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&v)?);
+                return Ok(());
+            }
             print!("{}", show_lines(&v).join("\n"));
             println!();
             Ok(())
         }
-        ProgramCmd::Code { hash, rpc } => {
+        ProgramCmd::Code { hash, json, rpc } => {
             let hash = hash_arg(&hash)?;
             let v = rt()?.block_on(get(&rpc.rpc, &format!("/code/{hash}")))?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&v)?);
+                return Ok(());
+            }
             println!("code {hash}: {} bytes, uploaded by {} at block {} for a deposit of {} drops ({} program{} use it)", v["size"], v["uploader"]["address"].as_str().unwrap_or("?"), v["uploaded_at"], v["deposit"].as_str().unwrap_or("0"), v["refs"], if v["refs"] == 1 { "" } else { "s" });
             println!("   methods (named by the deployer): {}", names(&v["untrusted_exports"]));
             Ok(())
@@ -783,7 +800,7 @@ fn call_lines(address: &str, version_digest: &str, fee: u64, reserved: u64, stor
 
 // -------------------------------------------------------------------------------------- view
 
-fn view(address: &str, method: &str, input: Option<String>, bindings: Vec<String>, fuel: Option<u64>, rpc: &str) -> Result<()> {
+fn view(address: &str, method: &str, input: Option<String>, bindings: Vec<String>, fuel: Option<u64>, json: bool, rpc: &str) -> Result<()> {
     let address = address_arg(address)?;
     let input = input_arg(input.as_deref())?;
     ensure!(blockula_vm::abi::is_ident(method), "{method:?} isn't a method name");
@@ -800,6 +817,10 @@ fn view(address: &str, method: &str, input: Option<String>, bindings: Vec<String
         ensure!(ok, "{}{}", v["error"].as_str().unwrap_or("the node refused the view"), retry.map(|s| format!(" (try again in {s} s)")).unwrap_or_default());
         Ok::<_, anyhow::Error>(v)
     })?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&answer)?);
+        return Ok(());
+    }
     println!("{}", view_lines(&answer).join("\n"));
     Ok(())
 }
