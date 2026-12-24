@@ -633,10 +633,10 @@ async function requireWallet(): Promise<Wallet> {
 }
 
 /** How clients show and gate each tool (AGENT-9): reads are read-only; what signs moves FANG (fees at least) on a public chain. */
-const READS = new Set(["status", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "list_validators", "my_stake", "list_proposals", "get_proposal", "list_hunts", "contribution_pool", "my_contributions", "list_programs", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
+const READS = new Set(["status", "chain_params", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "list_validators", "my_stake", "list_proposals", "get_proposal", "list_hunts", "contribution_pool", "my_contributions", "list_programs", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
 const MOVES = new Set(["send", "stake", "unstake", "withdraw_stake", "vote", "register_name", "renew_name", "fund_hunt", "submit_contribution", "link_github", "call_program", "upload_program_code", "create_program", "multisig_propose_send", "multisig_approve", "ghost_address", "ghost_shield", "ghost_send", "ghost_unshield"]);
 const TITLES: Record<string, string> = {
-  status: "Network status", things_to_do: "Things to do", tx_status: "Transaction status", start_dev_node: "Start a dev chain", install_node: "Install the node", summon_chain: "Create a chain",
+  status: "Network status", chain_params: "Chain parameters and fees", things_to_do: "Things to do", tx_status: "Transaction status", start_dev_node: "Start a dev chain", install_node: "Install the node", summon_chain: "Create a chain",
   create_wallet: "Create the agent wallet", use_account: "Act for an account", wallet_info: "Wallet and budget", faucet: "Get test FANG", send: "Send FANG",
   check_name: "Check a name", register_name: "Register a name", renew_name: "Renew a name", lookup: "Look up", latest_blocks: "Latest blocks",
   stake: "Stake FANG", unstake: "Unstake FANG", withdraw_stake: "Withdraw unbonded stake", list_validators: "Validators", my_stake: "My stake", list_proposals: "Governance proposals", get_proposal: "Governance proposal", vote: "Vote",
@@ -1997,6 +1997,52 @@ tool(
     };
   },
 );
+
+const maybeFang = (v: unknown): string | undefined =>
+  typeof v === "string" && /^\d+$/.test(v) ? formatFang(BigInt(v)) : undefined;
+
+tool("chain_params", "Governance-adjustable chain parameters, genesis timing constants, current suggested fee rates, account-creation fee, and .boo name prices reported by this node.", {}, async () => {
+  const client = await chain();
+  const [paramsRes, feesRes] = await Promise.all([client.params(), client.fees()]);
+  const p = (paramsRes && typeof paramsRes === "object" ? paramsRes : {}) as Record<string, unknown>;
+  const f = (feesRes && typeof feesRes === "object" ? feesRes : {}) as Record<string, unknown>;
+  const rawParams = (p.params && typeof p.params === "object" ? p.params : {}) as Record<string, unknown>;
+  const name3 = maybeFang(rawParams.name_price_3);
+  const name4 = maybeFang(rawParams.name_price_4);
+  const name5 = maybeFang(rawParams.name_price_5);
+  const creationFee = maybeFang(f.account_creation_fee);
+  const iss = (p.issuance && typeof p.issuance === "object" ? p.issuance : null) as Record<string, unknown> | null;
+  const perEpoch = iss ? maybeFang(iss.per_epoch) : undefined;
+  return {
+    ...(p.genesis ? { genesis: chainData(p.genesis) } : {}),
+    fees: {
+      ...(typeof f.height === "number" ? { height: f.height } : {}),
+      ...(f.suggested ? { suggested: chainData(f.suggested) } : {}),
+      ...(creationFee ? { account_creation_fee: creationFee } : {}),
+    },
+    ...(name3 || name4 || name5
+      ? {
+          name_prices: {
+            ...(name3 ? { len_3: name3 } : {}),
+            ...(name4 ? { len_4: name4 } : {}),
+            ...(name5 ? { len_5_plus: name5 } : {}),
+            ...(typeof rawParams.name_renewal_bps === "string" ? { renewal_bps: rawParams.name_renewal_bps } : {}),
+          },
+        }
+      : {}),
+    ...(iss
+      ? {
+          issuance: {
+            ...(typeof iss.year === "number" ? { year: iss.year } : {}),
+            ...(typeof iss.rate_ppm === "number" ? { rate_ppm: iss.rate_ppm } : {}),
+            ...(perEpoch ? { per_epoch: perEpoch } : {}),
+          },
+        }
+      : {}),
+    params: chainData(rawParams),
+    ...(p.programs ? { programs: chainData(p.programs) } : {}),
+  };
+});
 
 tool("latest_blocks", "The most recent blocks, summarized.", { limit: z.number().int().min(1).max(50).default(10) }, async ({ limit }) => {
   const blocks = await (await chain()).blocks(limit);
