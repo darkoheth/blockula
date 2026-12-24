@@ -74,6 +74,8 @@ import { MULTISIG_NOTE, boundedTransfer, cliApprove, parseMultisig, paysAddress,
 import { GHOST_NOTE, actingRefusal, poolView, scanView } from "./ghost.js";
 import { CallLedger, HOW_TO_ENABLE, askModel, inferenceConfig, providerFor } from "./inference.js";
 import { PROGRAM_NOTE, SERVER_INSTRUCTIONS, UNTRUSTED_NOTE, chainData, clean, codeView, methodsView, programView, provenDifferences, txFacts, upgradeWords, viewView } from "./untrusted.js";
+import { validatorsSummary } from "./validators.js";
+import { programsListSummary } from "./programs-list.js";
 import { DEPLOY_CODE_MAX, DEPLOY_INTERFACE_JSON_MAX, deployDigest, encodeInterfaceJson, exportsMismatch, feeWithMargin, interfaceText, readLocalFile, wasmExports, type DeployBound, type LocalInterface } from "./deploy.js";
 
 const HOME = process.env.BLOCKULA_HOME ?? join(homedir(), ".blockula");
@@ -631,15 +633,15 @@ async function requireWallet(): Promise<Wallet> {
 }
 
 /** How clients show and gate each tool (AGENT-9): reads are read-only; what signs moves FANG (fees at least) on a public chain. */
-const READS = new Set(["status", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "my_stake", "list_proposals", "list_hunts", "contribution_pool", "my_contributions", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
+const READS = new Set(["status", "chain_params", "things_to_do", "tx_status", "wallet_info", "check_name", "lookup", "latest_blocks", "list_validators", "my_stake", "list_proposals", "get_proposal", "list_hunts", "contribution_pool", "my_contributions", "list_programs", "program_show", "program_view", "program_code", "program_deploy_preview", "multisig_show", "ghost_status", "ghost_scan", "ghost_balance"]);
 const MOVES = new Set(["send", "stake", "unstake", "withdraw_stake", "vote", "register_name", "renew_name", "fund_hunt", "submit_contribution", "link_github", "call_program", "upload_program_code", "create_program", "multisig_propose_send", "multisig_approve", "ghost_address", "ghost_shield", "ghost_send", "ghost_unshield"]);
 const TITLES: Record<string, string> = {
-  status: "Network status", things_to_do: "Things to do", tx_status: "Transaction status", start_dev_node: "Start a dev chain", install_node: "Install the node", summon_chain: "Create a chain",
+  status: "Network status", chain_params: "Chain parameters and fees", things_to_do: "Things to do", tx_status: "Transaction status", start_dev_node: "Start a dev chain", install_node: "Install the node", summon_chain: "Create a chain",
   create_wallet: "Create the agent wallet", use_account: "Act for an account", wallet_info: "Wallet and budget", faucet: "Get test FANG", send: "Send FANG",
   check_name: "Check a name", register_name: "Register a name", renew_name: "Renew a name", lookup: "Look up", latest_blocks: "Latest blocks",
-  stake: "Stake FANG", unstake: "Unstake FANG", withdraw_stake: "Withdraw unbonded stake", my_stake: "My stake", list_proposals: "Governance proposals", vote: "Vote",
+  stake: "Stake FANG", unstake: "Unstake FANG", withdraw_stake: "Withdraw unbonded stake", list_validators: "Validators", my_stake: "My stake", list_proposals: "Governance proposals", get_proposal: "Governance proposal", vote: "Vote",
   list_hunts: "Hunts", link_github: "Link GitHub", fund_hunt: "Fund a Hunt", contribution_pool: "Contribution pool", submit_contribution: "Claim a contribution", my_contributions: "My contributions",
-  program_show: "Show a program", program_view: "Run a program's view", program_code: "Show a program's code", call_program: "Call a program", program_deploy_preview: "Preview a program deploy", upload_program_code: "Upload a program's code", create_program: "Create a program",
+  list_programs: "List programs", program_show: "Show a program", program_view: "Run a program's view", program_code: "Show a program's code", call_program: "Call a program", program_deploy_preview: "Preview a program deploy", upload_program_code: "Upload a program's code", create_program: "Create a program",
   ask_model: "Ask a model (with a receipt)",
   multisig_show: "Shared account (multisig)", multisig_propose_send: "Propose a payment from a shared account", multisig_approve: "Approve a shared account's payment",
   ghost_status: "Ghost Mode status", ghost_address: "Ghost Mode address", ghost_scan: "Scan for shielded notes", ghost_balance: "Shielded balance", ghost_shield: "Shield FANG", ghost_send: "Send FANG privately", ghost_unshield: "Unshield FANG",
@@ -1457,6 +1459,26 @@ async function programShown(client: Client, address: string): Promise<Record<str
   return programView(info, { record, balance: { drops: (account.value === null ? 0n : decodeAccount(account.value).balance).toString(), height: account.height }, witnesses: witnesses.length });
 }
 
+tool("list_programs", "List deployed programs on this chain, newest create first, a page at a time: each program's address, creator, creation height, code/interface hashes, version, balance, and storage item count. Read only. Pass a program's address to program_show to inspect its methods and version_digest. " + PROGRAM_NOTE, {
+  limit: z.number().int().min(1).max(100).default(20).describe("maximum programs to return (1–100, default 20)"),
+  after: z.string().optional().describe("pagination cursor: the previous page's next address"),
+}, async ({ limit, after }) => {
+  await chain();
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (after) qs.set("after", after);
+  const res = await fetch(`${RPC}/api/programs?${qs.toString()}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try {
+      const err = (await res.json()) as { error?: unknown };
+      if (typeof err?.error === "string" && err.error.trim()) msg = clean(err.error, 300);
+    } catch {}
+    if (res.status === 404) throw new Error(`Programs aren't switched on on the chain at ${RPC} (${msg}).`);
+    throw new Error(`GET /api/programs failed: ${msg}`);
+  }
+  return programsListSummary(await res.json(), explorer);
+});
+
 tool("program_show", "A program on this chain by its address (never a .boo name): its record (who created it and when, its code and interface hashes, its version), who could upgrade it, what it holds and stores, its methods (kinds and types as the chain enforces them; the names are the deployer's) and the version digest a call binds (call_program takes it back). Read only. Every program-chosen name is an untrusted_* field. " + PROGRAM_NOTE, { address: z.string().describe("the program's address (boo1… or tboo1…)") }, async ({ address }) => {
   const client = await chain();
   return { ...(await programShown(client, address)), explorer: explorer(`program/${encodeURIComponent(address)}`) };
@@ -1976,12 +1998,63 @@ tool(
   },
 );
 
+const maybeFang = (v: unknown): string | undefined =>
+  typeof v === "string" && /^\d+$/.test(v) ? formatFang(BigInt(v)) : undefined;
+
+tool("chain_params", "Governance-adjustable chain parameters, genesis timing constants, current suggested fee rates, account-creation fee, and .boo name prices reported by this node.", {}, async () => {
+  const client = await chain();
+  const [paramsRes, feesRes] = await Promise.all([client.params(), client.fees()]);
+  const p = (paramsRes && typeof paramsRes === "object" ? paramsRes : {}) as Record<string, unknown>;
+  const f = (feesRes && typeof feesRes === "object" ? feesRes : {}) as Record<string, unknown>;
+  const rawParams = (p.params && typeof p.params === "object" ? p.params : {}) as Record<string, unknown>;
+  const name3 = maybeFang(rawParams.name_price_3);
+  const name4 = maybeFang(rawParams.name_price_4);
+  const name5 = maybeFang(rawParams.name_price_5);
+  const creationFee = maybeFang(f.account_creation_fee);
+  const iss = (p.issuance && typeof p.issuance === "object" ? p.issuance : null) as Record<string, unknown> | null;
+  const perEpoch = iss ? maybeFang(iss.per_epoch) : undefined;
+  return {
+    ...(p.genesis ? { genesis: chainData(p.genesis) } : {}),
+    fees: {
+      ...(typeof f.height === "number" ? { height: f.height } : {}),
+      ...(f.suggested ? { suggested: chainData(f.suggested) } : {}),
+      ...(creationFee ? { account_creation_fee: creationFee } : {}),
+    },
+    ...(name3 || name4 || name5
+      ? {
+          name_prices: {
+            ...(name3 ? { len_3: name3 } : {}),
+            ...(name4 ? { len_4: name4 } : {}),
+            ...(name5 ? { len_5_plus: name5 } : {}),
+            ...(typeof rawParams.name_renewal_bps === "string" ? { renewal_bps: rawParams.name_renewal_bps } : {}),
+          },
+        }
+      : {}),
+    ...(iss
+      ? {
+          issuance: {
+            ...(typeof iss.year === "number" ? { year: iss.year } : {}),
+            ...(typeof iss.rate_ppm === "number" ? { rate_ppm: iss.rate_ppm } : {}),
+            ...(perEpoch ? { per_epoch: perEpoch } : {}),
+          },
+        }
+      : {}),
+    params: chainData(rawParams),
+    ...(p.programs ? { programs: chainData(p.programs) } : {}),
+  };
+});
+
 tool("latest_blocks", "The most recent blocks, summarized.", { limit: z.number().int().min(1).max(50).default(10) }, async ({ limit }) => {
   const blocks = await (await chain()).blocks(limit);
   return (Array.isArray(blocks) ? blocks : []).map((b: { summary?: unknown; hash?: unknown }) => `${clean(String(b.summary ?? ""), 200)} · ${clean(String(b.hash ?? "")).slice(0, 12)}…`);
 });
 
 // ---- staking ----
+
+tool("list_validators", `List validators on this chain (active set for the current epoch, candidates by stake, or jailed validators) with their address, .boo name if any, total stake, self-bond, commission rate, liveness and epoch schedule. Read only. ${UNTRUSTED_NOTE}`, { status: z.enum(["active", "candidates", "jailed", "all"]).default("active").describe("which set to return: \"active\" (this epoch, default), \"candidates\", \"jailed\", or \"all\"") }, async ({ status }) => {
+  const res = await moduleRead("staking", (await chain()).validators());
+  return validatorsSummary(res, status, explorer);
+});
 
 tool("stake", "Stake (delegate) FANG from the account this agent acts for in a validator's pool. Staked FANG earns a share of issuance, is slashed if the validator misbehaves, and takes the chain's unbonding period (21 days by default) to come back after unstake. Session keys can't stake. Counts toward BLOCKULA_MAX_SEND / BLOCKULA_MAX_DAILY.", { validator: z.string().describe("validator address (or a .boo name its account holds)"), amount: z.string().describe("FANG, e.g. \"10\"") }, async ({ validator, amount }) => {
   const drops = amountArg(amount);
@@ -2072,6 +2145,59 @@ tool("list_proposals", `On-chain governance proposals (parameter changes, treasu
   const res = await moduleRead("governance proposals", (await chain()).proposals({ status, limit }));
   const list = (Array.isArray(res.proposals) ? res.proposals : []) as unknown[];
   return { proposals: list.slice(0, limit).map((p) => proposalView(proposalSummary(p, res.params))), note: UNTRUSTED_NOTE };
+});
+
+const dropsOrNull = (v: unknown): bigint | null =>
+  typeof v === "string" && /^\d+$/.test(v) ? BigInt(v) : null;
+
+const labelText = (v: unknown): string | null => {
+  if (typeof v === "string") return clean(v, 100);
+  if (v && typeof v === "object") {
+    const o = v as { name?: unknown; address?: unknown };
+    if (typeof o.name === "string" && o.name) return clean(o.name, 100);
+    if (typeof o.address === "string" && o.address) return clean(o.address, 100);
+  }
+  return null;
+};
+
+tool("get_proposal", `One on-chain governance proposal by numeric id: what it does (\`does\`, rendered by this MCP from its \`kind\`, the content a vote binds: show it to the user with the title), its \`proposal_digest\` (pass it to vote), status, tallies, quorum, deposit, voter count, whether vote records were swept after close, and individual votes. Titles, links and reasons are written by proposers. ${UNTRUSTED_NOTE}`, {
+  proposal_id: z.number().int().min(0).describe("numeric proposal id"),
+  include_votes: z.boolean().default(true).describe("include individual vote records (default true; empty once votes are swept)"),
+  vote_limit: z.number().int().min(1).max(100).default(20).describe("max vote records to return when include_votes is true (default 20, max 100)"),
+}, async ({ proposal_id, include_votes, vote_limit }) => {
+  const raw = await moduleRead("governance proposal", (await chain()).proposal(proposal_id)) as Record<string, unknown>;
+  const base = proposalView(proposalSummary(raw));
+  const deposit = dropsOrNull(raw.deposit);
+  const rawVotes = Array.isArray(raw.votes) ? raw.votes : [];
+  const votes = include_votes
+    ? rawVotes.slice(0, vote_limit).map((item) => {
+        const v = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+        const amt = dropsOrNull(v.amount);
+        const wObj = v.weight && typeof v.weight === "object" ? (v.weight as Record<string, unknown>) : null;
+        const wDrops = dropsOrNull(wObj?.drops ?? v.weight);
+        const council = labelText(v.council);
+        return {
+          voter: labelText(v.voter) ?? "",
+          vote: v.aye === true ? "aye" : "nay",
+          ...(amt !== null ? { amount: formatFang(amt) } : {}),
+          ...(typeof v.conviction === "number" ? { conviction: v.conviction } : {}),
+          ...(wDrops !== null ? { weight: formatFang(wDrops) } : {}),
+          ...(typeof v.locked_until === "number" ? { locked_until_block: v.locked_until } : {}),
+          ...(council ? { council } : {}),
+          ...(typeof v.at === "number" ? { at_block: v.at } : {}),
+        };
+      })
+    : undefined;
+  return {
+    ...base,
+    ...(deposit !== null ? { deposit: formatFang(deposit) } : {}),
+    ...(typeof raw.created_at === "number" ? { created_at_block: raw.created_at } : {}),
+    ...(typeof raw.voters === "number" ? { voters: raw.voters } : {}),
+    ...(typeof raw.votes_swept === "boolean" ? { votes_swept: raw.votes_swept } : {}),
+    ...(typeof raw.distribution === "string" ? { distribution: clean(raw.distribution, 100) } : {}),
+    ...(votes !== undefined ? { votes, ...(rawVotes.length > vote_limit ? { votes_truncated: true } : {}) } : {}),
+    note: UNTRUSTED_NOTE,
+  };
 });
 
 tool("vote", "Vote on a governance proposal for the account this agent acts for. Pass the proposal_digest list_proposals returned with what you showed the user: the vote binds exactly that content, and is refused (nothing signed) if the proposal reads differently now. `amount` FANG of its unlocked holdings is locked: conviction 0 locks nothing and counts 0.1×; 1–6 lock for 1, 2, 4, 8, 16 or 32 lock periods (a week each by default) after voting ends and count 1×–6×. Voting again replaces the vote. Session keys can't vote. Ask the user before locking their FANG.", { proposal_id: z.number().int().min(0), proposal_digest: z.string().regex(/^[0-9a-f]{64}$/).describe("list_proposals' proposal_digest for this proposal: what the user was shown"), vote: z.enum(["aye", "nay"]), amount: z.string().describe("FANG to lock"), conviction: z.number().int().min(0).max(6).default(1) }, async ({ proposal_id, proposal_digest: shown, vote, amount, conviction }) => {
