@@ -125,3 +125,9 @@ State is in `trickortreat-<name>.json`: the height to resume from and each payme
 
 On a chain of your own ([docs/CREATE.md](../docs/CREATE.md)), pass one of its nodes with `--rpc`.
 - [`program-inspect.mjs`](program-inspect.mjs) — read-only deployed-program inspector: prints metadata, `version_digest`, methods, verified code/interface details, and optional `view` calls (no key needed).
+
+## WASM programs
+
+| Example | What it shows |
+|---|---|
+| [`agent-job-board`](agent-job-board/) | A program that holds a poster's FANG until a job is paid or refunded. Source, tests, and deploy notes are in [`examples/agent-job-board/`](agent-job-board/). Live UI: [https://blockula-agent-job-board.vercel.app](https://blockula-agent-job-board.vercel.app) |
