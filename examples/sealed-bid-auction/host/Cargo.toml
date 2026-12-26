@@ -1,0 +1,16 @@
+[package]
+name = "sealed-bid-auction-host"
+description = "Lifecycle and security tests for the sealed-bid auction program, on Blockula's in-memory host."
+edition = "2024"
+version = "0.0.0"
+publish = false
+
+[dependencies]
+# Read-only: the VM crate is not modified. `testing` is MemHost, never in a node build.
+blockula-vm = { path = "../../../node/vm", features = ["testing"] }
+# Checks the program's compiled-in BLAKE3 against the reference implementation.
+blake3 = "=1.8.9"
+
+[[test]]
+name = "lifecycle"
+path = "tests/lifecycle.rs"

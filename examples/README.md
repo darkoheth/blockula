@@ -131,3 +131,4 @@ On a chain of your own ([docs/CREATE.md](../docs/CREATE.md)), pass one of its no
 | Example | What it shows |
 |---|---|
 | [`agent-job-board`](agent-job-board/) | A program that holds a poster's FANG until a job is paid or refunded. Source, tests, and deploy notes are in [`examples/agent-job-board/`](agent-job-board/). Live UI: [https://blockula-agent-job-board.vercel.app](https://blockula-agent-job-board.vercel.app) |
+| [`sealed-bid-auction`](sealed-bid-auction/) | A first-price sealed-bid auction: bidders commit a hash with a fixed deposit, reveal after bidding closes, and anyone settles. Source, tests, and deploy notes are in [`examples/sealed-bid-auction/`](sealed-bid-auction/). |
