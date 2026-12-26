@@ -45,6 +45,9 @@ mod webapp;
 #[cfg(test)]
 mod sim;
 #[cfg(test)] mod kat;
+#[cfg(test)]
+#[path = "invariants_tests.rs"]
+mod invariants;
 
 use anyhow::Result;
 use chain::{Chain, SummonOpts};
