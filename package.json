@@ -15,5 +15,10 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "yaml": "2.9.1"
+  },
+  "overrides": {
+    "viem": {
+      "ws": "8.23.4"
+    }
   }
 }
