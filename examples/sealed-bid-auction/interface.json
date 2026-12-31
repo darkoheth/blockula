@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "methods": [
+    {
+      "name": "auction_count",
+      "kind": "view",
+      "payable": false,
+      "args": [],
+      "returns": "u64"
+    },
+    {
+      "name": "cancel",
+      "kind": "call",
+      "payable": false,
+      "args": [
+        {
+          "name": "auction_id",
+          "type": "u64"
+        }
+      ],
+      "returns": null
+    },
+    {
+      "name": "commit",
+      "kind": "call",
+      "payable": true,
+      "args": [
+        {
+          "name": "auction_id",
+          "type": "u64"
+        },
+        {
+          "name": "commitment",
+          "type": "hash32"
+        }
+      ],
+      "returns": null
+    },
+    {
+      "name": "create",
+      "kind": "call",
+      "payable": false,
+      "args": [
+        {
+          "name": "title",
+          "type": {
+            "text": 120
+          }
+        },
+        {
+          "name": "deposit",
+          "type": "u64"
+        },
+        {
+          "name": "commit_end",
+          "type": "u64"
+        },
+        {
+          "name": "reveal_end",
+          "type": "u64"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "get_auction",
+      "kind": "view",
+      "payable": false,
+      "args": [
+        {
+          "name": "auction_id",
+          "type": "u64"
+        }
+      ],
+      "returns": {
+        "bytes": 253
+      }
+    },
+    {
+      "name": "get_bid",
+      "kind": "view",
+      "payable": false,
+      "args": [
+        {
+          "name": "auction_id",
+          "type": "u64"
+        },
+        {
+          "name": "bidder",
+          "type": "address"
+        }
+      ],
+      "returns": {
+        "bytes": 81
+      }
+    },
+    {
+      "name": "reveal",
+      "kind": "call",
+      "payable": false,
+      "args": [
+        {
+          "name": "auction_id",
+          "type": "u64"
+        },
+        {
+          "name": "bid",
+          "type": "u64"
+        },
+        {
+          "name": "salt",
+          "type": "hash32"
+        }
+      ],
+      "returns": null
+    },
+    {
+      "name": "settle",
+      "kind": "call",
+      "payable": false,
+      "args": [
+        {
+          "name": "auction_id",
+          "type": "u64"
+        }
+      ],
+      "returns": null
+    }
+  ]
+}
