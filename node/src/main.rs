@@ -45,8 +45,8 @@ mod webapp;
 #[cfg(test)]
 mod sim;
 #[cfg(test)] mod kat;
-#[cfg(test)]
 #[path = "invariants_tests.rs"]
+#[cfg(test)]
 mod invariants;
 
 use anyhow::Result;
